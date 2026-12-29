@@ -70,10 +70,6 @@ interface RoundResult {
   stoppedEarly: boolean;
 }
 
-function makeId() {
-  return `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
 function shuffle<T,>(items: T[]): T[] {
   const result = [...items];
   for (let index = result.length - 1; index > 0; index -= 1) {
