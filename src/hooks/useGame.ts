@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DEMO_QUESTIONS } from "../data/demoQuestions";
 import { supabase } from "../lib/supabase";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   Attempt,
   BattleMode,
@@ -186,13 +187,14 @@ export function useGame() {
       };
     }
 
+    const cloudClient: SupabaseClient = client;
     const userId = cloudUserId;
 
     setCloudStatus("connecting");
     setCloudError("");
 
     async function loadCloudState() {
-      const { data, error } = await client
+      const { data, error } = await cloudClient
         .from("user_game_states")
         .select("state")
         .eq("user_id", userId)
@@ -205,7 +207,7 @@ export function useGame() {
         setState(normalizeState(data.state));
       } else {
         const localState = normalizeState(readStorage());
-        const { error: saveError } = await client
+        const { error: saveError } = await cloudClient
           .from("user_game_states")
           .upsert(
             {
@@ -247,6 +249,7 @@ export function useGame() {
 
     if (!cloudUserId || !client || !cloudReady.current) return;
 
+    const cloudClient: SupabaseClient = client;
     const userId = cloudUserId;
     const requestId = cloudRequest.current;
     const snapshot = state;
@@ -256,7 +259,7 @@ export function useGame() {
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
-          const { error } = await client
+          const { error } = await cloudClient
             .from("user_game_states")
             .upsert(
               {
