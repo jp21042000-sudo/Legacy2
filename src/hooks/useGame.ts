@@ -88,6 +88,7 @@ function normalizeState(input: unknown): GameState {
   const fresh = createDefaultState();
 
   if (!input || typeof input !== "object") return fresh;
+
   const raw = input as Partial<GameState>;
   const campaignProgress = raw.campaignProgress || fresh.campaignProgress;
 
@@ -139,11 +140,28 @@ function baseXP(question: Question): number {
   return 10;
 }
 
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) return error.message;
+
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof error.message === "string"
+  ) {
+    return error.message;
+  }
+
+  return fallback;
+}
+
 export function useGame() {
   const [state, setState] = useState<GameState>(readStorage);
   const [storageAvailable, setStorageAvailable] = useState(true);
   const [cloudUserId, setCloudUserId] = useState<string | null>(null);
-  const [cloudStatus, setCloudStatus] = useState<"local" | "connecting" | "syncing" | "synced" | "error">("local");
+  const [cloudStatus, setCloudStatus] = useState<
+    "local" | "connecting" | "syncing" | "synced" | "error"
+  >("local");
   const [cloudError, setCloudError] = useState("");
   const cloudReady = useRef(false);
   const cloudRequest = useRef(0);
@@ -157,25 +175,27 @@ export function useGame() {
     let cancelled = false;
     cloudReady.current = false;
 
-    if (!cloudUserId || !supabase) {
-      const client = supabase;
-      if (!cloudUserId || client) }
+    const client = supabase;
+
+    if (!cloudUserId || !client) {
       setCloudStatus("local");
       setCloudError("");
+
       return () => {
         cancelled = true;
       };
     }
 
+    const userId = cloudUserId;
+
     setCloudStatus("connecting");
     setCloudError("");
 
     async function loadCloudState() {
-      const { data, error } = await supabase
-        const { data, error } = await cliente 
+      const { data, error } = await client
         .from("user_game_states")
         .select("state")
-        .eq("user_id", cloudUserId)
+        .eq("user_id", userId)
         .maybeSingle();
 
       if (error) throw error;
@@ -185,12 +205,11 @@ export function useGame() {
         setState(normalizeState(data.state));
       } else {
         const localState = normalizeState(readStorage());
-        const { error: saveError } = await supabase
-                  const { error: saveError } = await client 
+        const { error: saveError } = await client
           .from("user_game_states")
           .upsert(
             {
-              user_id: cloudUserId,
+              user_id: userId,
               state: localState,
               updated_at: new Date().toISOString()
             },
@@ -199,6 +218,7 @@ export function useGame() {
 
         if (saveError) throw saveError;
         if (cancelled || requestId !== cloudRequest.current) return;
+
         setState(localState);
       }
 
@@ -208,9 +228,12 @@ export function useGame() {
 
     void loadCloudState().catch(error => {
       if (cancelled || requestId !== cloudRequest.current) return;
+
       cloudReady.current = false;
       setCloudStatus("error");
-      setCloudError(error instanceof Error ? error.message : "Não foi possível carregar os dados online.");
+      setCloudError(
+        getErrorMessage(error, "Não foi possível carregar os dados online.")
+      );
     });
 
     return () => {
@@ -220,8 +243,8 @@ export function useGame() {
   }, [cloudUserId]);
 
   useEffect(() => {
-    if (!cloudUserId || !supabase || !cloudReady.current) return;
     const client = supabase;
+
     if (!cloudUserId || !client || !cloudReady.current) return;
 
     const userId = cloudUserId;
@@ -233,8 +256,7 @@ export function useGame() {
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
-          const { error } = await supabase
-             const { error } = await client
+          const { error } = await client
             .from("user_game_states")
             .upsert(
               {
@@ -247,12 +269,16 @@ export function useGame() {
 
           if (error) throw error;
           if (requestId !== cloudRequest.current) return;
+
           setCloudError("");
           setCloudStatus("synced");
         } catch (error) {
           if (requestId !== cloudRequest.current) return;
+
           setCloudStatus("error");
-          setCloudError(error instanceof Error ? error.message : "Não foi possível salvar os dados online.");
+          setCloudError(
+            getErrorMessage(error, "Não foi possível salvar os dados online.")
+          );
         }
       })();
     }, 700);
@@ -277,14 +303,21 @@ export function useGame() {
 
   function addQuestion(draft: QuestionDraft): Question {
     const question: Question = { ...draft, id: makeId() };
-    setState(previous => ({ ...previous, questions: [...previous.questions, question] }));
+
+    setState(previous => ({
+      ...previous,
+      questions: [...previous.questions, question]
+    }));
+
     return question;
   }
 
   function replaceQuestion(question: Question) {
     setState(previous => ({
       ...previous,
-      questions: previous.questions.map(item => item.id === question.id ? question : item)
+      questions: previous.questions.map(item =>
+        item.id === question.id ? question : item
+      )
     }));
   }
 
@@ -310,6 +343,7 @@ export function useGame() {
       );
       const xp = correct ? baseXP(question) + (previousMistake ? 15 : 0) : 0;
       const demo = question.origin === "project";
+
       const attempt: Attempt = {
         id: makeId(),
         questionId: question.id,
@@ -322,6 +356,7 @@ export function useGame() {
         demo,
         xp
       };
+
       created = attempt;
 
       const progress = previous.campaignProgress[question.campaign];
@@ -333,12 +368,18 @@ export function useGame() {
       };
 
       let reviews = previous.reviews;
+
       if (!correct && question.campaign !== "geral") {
-        const existing = reviews.find(item => item.questionId === question.id && !item.done);
+        const existing = reviews.find(
+          item => item.questionId === question.id && !item.done
+        );
+
         if (existing) {
-          reviews = reviews.map(item => item.id === existing.id
-            ? { ...item, due: offsetDate(1), misses: item.misses + 1 }
-            : item);
+          reviews = reviews.map(item =>
+            item.id === existing.id
+              ? { ...item, due: offsetDate(1), misses: item.misses + 1 }
+              : item
+          );
         } else {
           const newReview: ReviewItem = {
             id: makeId(),
@@ -349,11 +390,19 @@ export function useGame() {
             misses: 1,
             done: false
           };
+
           reviews = [...reviews, newReview];
         }
       } else if (correct && question.campaign !== "geral") {
         reviews = reviews.map(item => {
-          if (item.questionId !== question.id || item.done || item.due > localISODate(new Date())) return item;
+          if (
+            item.questionId !== question.id ||
+            item.done ||
+            item.due > localISODate(new Date())
+          ) {
+            return item;
+          }
+
           const interval = Math.min(30, Math.max(2, item.interval * 2));
           return { ...item, interval, due: offsetDate(interval) };
         });
@@ -362,16 +411,38 @@ export function useGame() {
       const attempts = [...previous.attempts, attempt];
       const achievements = [...previous.achievements];
       const totalReal = attempts.filter(item => !item.demo).length;
-      const correctReal = attempts.filter(item => !item.demo && item.correct).length;
+      const correctReal = attempts.filter(
+        item => !item.demo && item.correct
+      ).length;
+
       const achievementCandidates = [
-        { id: "first-answer", title: "Primeiro contato", condition: totalReal >= 1 },
-        { id: "ten-answers", title: "Linha de frente", condition: totalReal >= 10 },
-        { id: "ten-correct", title: "Precisão em construção", condition: correctReal >= 10 }
+        {
+          id: "first-answer",
+          title: "Primeiro contato",
+          condition: totalReal >= 1
+        },
+        {
+          id: "ten-answers",
+          title: "Linha de frente",
+          condition: totalReal >= 10
+        },
+        {
+          id: "ten-correct",
+          title: "Precisão em construção",
+          condition: correctReal >= 10
+        }
       ];
 
       for (const item of achievementCandidates) {
-        if (item.condition && !achievements.some(entry => entry.id === item.id)) {
-          achievements.push({ id: item.id, title: item.title, date: new Date().toISOString() });
+        if (
+          item.condition &&
+          !achievements.some(entry => entry.id === item.id)
+        ) {
+          achievements.push({
+            id: item.id,
+            title: item.title,
+            date: new Date().toISOString()
+          });
         }
       }
 
@@ -409,16 +480,22 @@ export function useGame() {
         demo: input.campaign === "geral",
         simulation: input.simulation
       };
+
       const progress = previous.campaignProgress[input.campaign];
       const simulations = input.simulation
-        ? [...progress.simulations, {
-            id: makeId(),
-            date: session.date,
-            correct: input.correct,
-            total: input.total,
-            accuracy: input.total ? Math.round(input.correct / input.total * 100) : 0,
-            mode: input.mode
-          }].slice(-50)
+        ? [
+            ...progress.simulations,
+            {
+              id: makeId(),
+              date: session.date,
+              correct: input.correct,
+              total: input.total,
+              accuracy: input.total
+                ? Math.round((input.correct / input.total) * 100)
+                : 0,
+              mode: input.mode
+            }
+          ].slice(-50)
         : progress.simulations;
 
       return {
@@ -444,43 +521,70 @@ export function useGame() {
   function addNote(note: Omit<StudyNote, "id" | "date">) {
     setState(previous => ({
       ...previous,
-      notes: [...previous.notes, { ...note, id: makeId(), date: new Date().toISOString() }]
+      notes: [
+        ...previous.notes,
+        { ...note, id: makeId(), date: new Date().toISOString() }
+      ]
     }));
   }
 
   function deleteNote(id: string) {
-    setState(previous => ({ ...previous, notes: previous.notes.filter(note => note.id !== id) }));
+    setState(previous => ({
+      ...previous,
+      notes: previous.notes.filter(note => note.id !== id)
+    }));
   }
 
   function addEssay(essay: Omit<EssayDraft, "id" | "date">) {
     setState(previous => ({
       ...previous,
-      essays: [...previous.essays, { ...essay, id: makeId(), date: new Date().toISOString() }]
+      essays: [
+        ...previous.essays,
+        { ...essay, id: makeId(), date: new Date().toISOString() }
+      ]
     }));
   }
 
   function deleteEssay(id: string) {
-    setState(previous => ({ ...previous, essays: previous.essays.filter(essay => essay.id !== id) }));
+    setState(previous => ({
+      ...previous,
+      essays: previous.essays.filter(essay => essay.id !== id)
+    }));
   }
 
   function setUserName(name: string) {
-    setState(previous => ({ ...previous, user: { ...previous.user, name } }));
+    setState(previous => ({
+      ...previous,
+      user: { ...previous.user, name }
+    }));
   }
 
   function setLastMode(mode: BattleMode) {
-    setState(previous => ({ ...previous, preferences: { ...previous.preferences, lastMode: mode } }));
+    setState(previous => ({
+      ...previous,
+      preferences: { ...previous.preferences, lastMode: mode }
+    }));
   }
 
   function clearExamples() {
     setState(previous => {
       const demoIds = new Set(
-        previous.questions.filter(question => question.origin === "project").map(question => question.id)
+        previous.questions
+          .filter(question => question.origin === "project")
+          .map(question => question.id)
       );
+
       return {
         ...previous,
-        questions: previous.questions.filter(question => question.origin !== "project"),
-        attempts: previous.attempts.filter(attempt => !demoIds.has(attempt.questionId)),
-        reviews: previous.reviews.filter(review => !demoIds.has(review.questionId)),
+        questions: previous.questions.filter(
+          question => question.origin !== "project"
+        ),
+        attempts: previous.attempts.filter(
+          attempt => !demoIds.has(attempt.questionId)
+        ),
+        reviews: previous.reviews.filter(
+          review => !demoIds.has(review.questionId)
+        ),
         sessions: previous.sessions.filter(session => !session.demo)
       };
     });
