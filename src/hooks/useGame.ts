@@ -158,6 +158,8 @@ export function useGame() {
     cloudReady.current = false;
 
     if (!cloudUserId || !supabase) {
+      const client = supabase;
+      if (!cloudUserId || client) }
       setCloudStatus("local");
       setCloudError("");
       return () => {
@@ -170,6 +172,7 @@ export function useGame() {
 
     async function loadCloudState() {
       const { data, error } = await supabase
+        const { data, error } = await cliente 
         .from("user_game_states")
         .select("state")
         .eq("user_id", cloudUserId)
@@ -183,6 +186,7 @@ export function useGame() {
       } else {
         const localState = normalizeState(readStorage());
         const { error: saveError } = await supabase
+                  const { error: saveError } = await client 
           .from("user_game_states")
           .upsert(
             {
@@ -217,6 +221,8 @@ export function useGame() {
 
   useEffect(() => {
     if (!cloudUserId || !supabase || !cloudReady.current) return;
+    const client = supabase;
+    if (!cloudUserId || !client || !cloudReady.current) return;
 
     const userId = cloudUserId;
     const requestId = cloudRequest.current;
@@ -228,6 +234,7 @@ export function useGame() {
       void (async () => {
         try {
           const { error } = await supabase
+             const { error } = await client
             .from("user_game_states")
             .upsert(
               {
