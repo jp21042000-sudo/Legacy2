@@ -1,1 +1,2 @@
-/// <referencet types="vite/client" />
+/// 
+<referencet types="vite/client" />
