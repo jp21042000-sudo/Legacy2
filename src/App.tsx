@@ -70,7 +70,7 @@ interface RoundResult {
   stoppedEarly: boolean;
 }
 
-function shuffle<T,>(items: T[]): T[] {
+function shuffle<T>(items: T[]): T[] {
   const result = [...items];
   for (let index = result.length - 1; index > 0; index -= 1) {
     const next = Math.floor(Math.random() * (index + 1));
@@ -417,7 +417,6 @@ export default function App() {
 
     game.addQuestion(draft);
     event.currentTarget.reset();
-    notify("Questão salva como pendente de validação.");
   }
 
   async function generateQuestion(event: FormEvent<HTMLFormElement>) {
@@ -440,7 +439,6 @@ export default function App() {
     try {
       const draft = await generateAuthorialQuestion({ campaign, topic, syllabusText, references });
       game.addQuestion(draft);
-      notify("Questão autoral gerada e salva como pendente de validação.");
     } catch (error) {
       notify(error instanceof Error ? error.message : "Não foi possível gerar a questão.");
     } finally {
@@ -1076,7 +1074,6 @@ export default function App() {
               <div className="field full"><label>Fonte, banca, prova, ano ou referência normativa</label><input name="source" maxLength={250} required placeholder="Informe uma referência real; não invente dados." /></div>
               <div className="field full"><label>Gabarito comentado</label><textarea name="explanation" maxLength={2500} required placeholder="Explique o raciocínio e, se possível, as alternativas incorretas." /></div>
             </div>
-            <button className="btn primary" style={{ marginTop: 12 }} type="submit">Salvar como pendente</button>
           </form>
         </section>
 
